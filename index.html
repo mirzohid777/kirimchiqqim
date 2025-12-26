@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kirim-Chiqim Hisobi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <h1>Kirim-Chiqim Hisobi</h1>
+      <p class="subtitle">Tez va soddalik bilan daromad va xarajatlarni qayd eting</p>
+    </header>
+
+    <main class="main">
+      <section class="summary">
+        <div class="card">
+          <div class="card-title">Balans</div>
+          <div id="balance" class="big">0.00 <span class="currency">UZS</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Jami kirim</div>
+          <div id="total-income" class="big income">0.00 <span class="currency">UZS</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Jami Chiqim </div>
+          <div id="total-expense" style="color: rgb(213, 44, 18);" class="big expense">0.00 <span class="currency">UZS</span></div>
+        </div>
+      </section>
+
+      <section class="controls">
+        <form id="entry-form" class="form">
+          <div class="row">
+            <label>Tur:
+              <select id="type" required>
+                <option value="income">Kirim</option>
+                <option value="expense">Chiqim</option>
+              </select>
+            </label>
+
+            <label>Kategoriya:
+              <input id="category" type="text" placeholder="Masalan: maosh, oziq-ovqat" required />
+            </label>
+          </div>
+
+          <div class="row">
+            <label>Miqdor:
+              <input id="amount" type="number" step="0.01" min="0" placeholder="0.00" required />
+            </label>
+
+            <label>Sana:
+              <input id="date" type="date" required />
+            </label>
+          </div>
+
+          <label>Izoh:
+            <input id="note" type="text" placeholder="Qo'shimcha izoh (ixtiyoriy)" />
+          </label>
+
+          <div class="form-actions">
+            <button type="submit" class="btn primary">Qayd etish</button>
+            <button type="button" id="clear-btn" class="btn">Tozalash</button>
+            <button type="button" id="export-btn" class="btn outline">CSV eksport</button>
+          </div>
+        </form>
+              <section class="list-section">
+        <div class="list-header">
+          <h2 class="h2"> Yozuvlar</h2>
+          <div class="filters">
+            <select id="filter-type">
+              <option value="all">Hammasi</option>
+              <option  value="income">Kirim</option>
+              <option value="expense">Chiqim</option>
+            </select>
+            <input id="search" type="text" placeholder="Qidirish kategoriya yoki izoh bo'yicha" />
+            <button id="reset-filter" class="btn">Tozalash</button>
+          </div>
+        </div>
+
+        <table class="entries" id="entries-table">
+          <thead>
+            <tr>
+              <th>Sana</th>
+              <th>Tur</th>
+              <th>Kategoriya</th>
+              <th>Izoh</th>
+              <th class="amount-col">Miqdor (UZS)</th>
+              <th style="width:100px">Amallar</th>
+            </tr>
+          </thead>
+          <tbody id="entries-body">
+        
+          </tbody>
+        </table>
+
+        <div class="empty" id="empty-msg">Hozircha yozuvlar yoʻq — birinchi yozuvni qoʻshing.</div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>© <span id="year"></span> Kirim-Chiqim Hisobi • Saqlash localStorage'ga</p>
+    </footer>
+  </div>
+      </section>
+
+
+
+  <script>
+
+    const form = document.getElementById('entry-form');
+    const entriesBody = document.getElementById('entries-body');
+    const totalIncomeEl = document.getElementById('total-income');
+    const totalExpenseEl = document.getElementById('total-expense');
+    const balanceEl = document.getElementById('balance');
+    const emptyMsg = document.getElementById('empty-msg');
+
+    const typeInput = document.getElementById('type');
+    const categoryInput = document.getElementById('category');
+    const amountInput = document.getElementById('amount');
+    const dateInput = document.getElementById('date');
+    const noteInput = document.getElementById('note');
+
+    const filterType = document.getElementById('filter-type');
+    const searchInput = document.getElementById('search');
+    const resetFilterBtn = document.getElementById('reset-filter');
+    const exportBtn = document.getElementById('export-btn');
+    const clearBtn = document.getElementById('clear-btn');
+
+  
+
+    const KEY = 'kirim_chiqim_entries_v1';
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+      let entries = JSON.parse(localStorage.getItem(KEY) || '[]');
+
+    
+    dateInput.value = new Date().toISOString().slice(0,10);
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    
+    function formatCurrency(v){
+      
+      return Number(v).toLocaleString('uz-UZ', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    function updateSummary(){
+      const income = entries.filter(e => e.type === 'income').reduce((s,e)=>s+Number(e.amount),0);
+      const expense = entries.filter(e => e.type === 'expense').reduce((s,e)=>s+Number(e.amount),0);
+      const balance = income - expense;
+      totalIncomeEl.textContent = formatCurrency(income) + ' UZS';
+      totalExpenseEl.textContent = formatCurrency(expense) + ' UZS';
+      balanceEl.textContent = formatCurrency(balance) + ' UZS';
+      // color balance
+      balanceEl.classList.toggle('negative', balance < 0);
+      emptyMsg.style.display = entries.length ? 'none' : 'block';
+    }
+
+    function save(){
+      localStorage.setItem(KEY, JSON.stringify(entries));
+    }
+
+    function renderList(){
+      entriesBody.innerHTML = '';
+      const filter = filterType.value;
+      const q = searchInput.value.trim().toLowerCase();
+
+      const shown = entries
+        .slice() // copy
+        .sort((a,b)=> new Date(b.date) - new Date(a.date))
+        .filter(e => (filter === 'all' ? true : e.type === filter))
+        .filter(e => {
+          if(!q) return true;
+          return (e.category + ' ' + (e.note||'')).toLowerCase().includes(q);
+        });
+
+      for(const e of shown){
+        const tr = document.createElement('tr');
+
+        const tdDate = document.createElement('td'); tdDate.textContent = e.date;
+        const tdType = document.createElement('td'); tdType.textContent = e.type === 'income' ? 'Kirim' : 'Chiqim';
+        tdType.className = e.type === 'income' ? 'label income' : 'label expense';
+        const tdCat = document.createElement('td'); tdCat.textContent = e.category;
+        const tdNote = document.createElement('td'); tdNote.textContent = e.note || '';
+        const tdAmount = document.createElement('td'); tdAmount.textContent = formatCurrency(e.amount);
+        tdAmount.className = 'amount-col ' + (e.type === 'income' ? 'income' : 'expense');
+
+        const tdAct = document.createElement('td');
+        tdAct.className = 'actions';
+        const del = document.createElement('button');
+        del.textContent = 'Oʻchirish';
+        del.className = 'btn small';
+        del.addEventListener('click', ()=> {
+          if(confirm('Ushbu yozuvni oʻchirishni tasdiqlaysizmi?')) {
+            entries = entries.filter(x => x.id !== e.id);
+            save(); renderList(); updateSummary();
+          }
+        });
+
+        const edit = document.createElement('button');
+        edit.textContent = 'Tahrirlash';
+        edit.className = 'btn small outline';
+        edit.addEventListener('click', ()=> {
+          // to'ldirish va o'zgartirishni saqlash uchun del va qayta yaratish
+          typeInput.value = e.type;
+          categoryInput.value = e.category;
+          amountInput.value = e.amount;
+          dateInput.value = e.date;
+          noteInput.value = e.note || '';
+          // set form to update mode: remove the old entry and focus
+          entries = entries.filter(x => x.id !== e.id);
+          save();
+          renderList();
+          updateSummary();
+          amountInput.focus();
+        });
+
+        tdAct.appendChild(edit);
+        tdAct.appendChild(del);
+
+        tr.appendChild(tdDate);
+        tr.appendChild(tdType);
+        tr.appendChild(tdCat);
+        tr.appendChild(tdNote);
+        tr.appendChild(tdAmount);
+        tr.appendChild(tdAct);
+
+        entriesBody.appendChild(tr);
+      }
+
+      updateSummary();
+    }
+
+    // --- form submit ---
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const type = typeInput.value;
+      const category = categoryInput.value.trim();
+      const amount = parseFloat(amountInput.value);
+      const date = dateInput.value;
+      const note = noteInput.value.trim();
+
+      if(!category || !date || !amount || isNaN(amount) || amount <= 0){
+        alert('Iltimos barcha required maydonlarni toʻldiring va miqdorni toʻgʻri kiriting.');
+        return;
+      }
+
+      const entry = {
+        id: uid(),
+        type,
+        category,
+        amount: Number(amount).toFixed(2),
+        date,
+        note
+      };
+
+      entries.push(entry);
+      save();
+      renderList();
+      form.reset();
+      dateInput.value = new Date().toISOString().slice(0,10);
+      categoryInput.focus();
+    });
+
+    // --- other controls ---
+    filterType.addEventListener('change', renderList);
+    searchInput.addEventListener('input', renderList);
+    resetFilterBtn.addEventListener('click', ()=>{ filterType.value='all'; searchInput.value=''; renderList(); });
+
+    clearBtn.addEventListener('click', ()=> {
+      if(confirm('Barcha yozuvlarni oʻchirib tashlashni xohlaysizmi? (Qaytarib boʻlmaydi)')) {
+        entries = [];
+        save();
+        renderList();
+        updateSummary();
+      }
+    });
+
+    exportBtn.addEventListener('click', ()=> {
+      if(entries.length === 0){ alert('Eksport uchun yozuvlar yoʻq.'); return; }
+      const header = ['id','type','category','amount','date','note'];
+      const rows = entries.map(e => header.map(h => `"${(e[h] ?? '').toString().replace(/"/g,'""')}"`).join(','));
+      const csv = [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'kirim_chiqim_export.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    // --- init render ---
+    renderList();
+    updateSummary();
+  </script>
+  
+</body>
+</html>
